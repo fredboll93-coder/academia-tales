@@ -203,6 +203,7 @@
       padding: 15px;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-overflow-scrolling: touch;
     }
 
     .pdf-viewer-container canvas {
@@ -661,6 +662,9 @@
       );
     }
 
+    let ultimaFuentePdfRenderizada = "";
+    let renderEnCurso = false;
+
     async function cargarDocumentoPdf(pdfSource) {
       if (pdfSource.startsWith('data:')) {
         const base64 = pdfSource.split(';base64,')[1];
@@ -682,19 +686,31 @@
       }
     }
 
+    function calcularEscalaPdfMovilSegura() {
+      const esTactil = window.matchMedia('(hover: none) and (pointer: coarse)').matches || window.innerWidth <= 900;
+      if (!esTactil) return 1.4;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      return Math.max(0.95, Math.min(1.25, 1.15 / Math.max(1, dpr * 0.7)));
+    }
+
     async function renderizarPdfSinDescarga(pdfSource, container) {
+      if (!container || renderEnCurso) return false;
+      renderEnCurso = true;
+      ultimaFuentePdfRenderizada = pdfSource;
+
       try {
         const pdf = await cargarDocumentoPdf(pdfSource);
         container.innerHTML = '';
+        const escalaRender = calcularEscalaPdfMovilSegura();
 
         for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
           const page = await pdf.getPage(pageNum);
-          const viewport = page.getViewport({ scale: 1.4 });
+          const viewport = page.getViewport({ scale: escalaRender });
 
           const canvas = document.createElement('canvas');
-          const context = canvas.getContext('2d');
-          canvas.height = viewport.height;
-          canvas.width = viewport.width;
+          const context = canvas.getContext('2d', { alpha: false });
+          canvas.height = Math.round(viewport.height);
+          canvas.width = Math.round(viewport.width);
 
           container.appendChild(canvas);
 
@@ -718,8 +734,30 @@
           </div>
         `;
         return false;
+      } finally {
+        renderEnCurso = false;
       }
     }
+
+    async function asegurarVisorPdfActivo() {
+      const container = document.getElementById("pdfViewerBox");
+      if (!container || !ultimaFuentePdfRenderizada || renderEnCurso) return;
+      const canvases = container.querySelectorAll('canvas');
+      const tieneCanvasValido = canvases.length > 0 && Array.from(canvases).some(c => c.width > 0 && c.height > 0);
+      if (!tieneCanvasValido) {
+        await renderizarPdfSinDescarga(ultimaFuentePdfRenderizada, container);
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        setTimeout(() => { asegurarVisorPdfActivo(); }, 150);
+      }
+    });
+
+    window.addEventListener('pageshow', () => {
+      setTimeout(() => { asegurarVisorPdfActivo(); }, 150);
+    });
 
     let yaEnviadoEnSesion = false;
 
@@ -727,6 +765,18 @@
       return String(alumno?.codigo || alumno?.dni || alumno?.id || alumno?.nombres || alumno?.nombre || "postulante")
         .trim()
         .toLowerCase();
+    }
+
+    function obtenerClaveBorradorRespuestas(simId, idAlum) {
+      return `tales_respuestas_${simId}_${idAlum}`;
+    }
+
+    function limpiarBorradorRespuestasLocal(simId, alumno) {
+      const idAlum = obtenerClaveIdentidadAlumno(alumno);
+      localStorage.removeItem(obtenerClaveBorradorRespuestas(simId, idAlum));
+      if (alumno?.codigo || alumno?.nombres) {
+        localStorage.removeItem(obtenerClaveBorradorRespuestas(simId, String(alumno.codigo || alumno.nombres).trim().toLowerCase()));
+      }
     }
 
     function obtenerRegistroPrevioAlumno(simulacro, alumno) {
@@ -1043,6 +1093,16 @@
 
       document.getElementById("alumnoNombreTop").textContent = alumnoLogueado.nombres || alumnoLogueado.nombre || "Postulante";
 
+      const simIdKey = simulacroActivo.id || simIdParam || 'simulacro_activo';
+      const idAlumKey = obtenerClaveIdentidadAlumno(alumnoLogueado);
+      const claveBorrador = obtenerClaveBorradorRespuestas(simIdKey, idAlumKey);
+
+      let borradorGuardado = null;
+      try {
+        const rawBorrador = localStorage.getItem(claveBorrador);
+        if (rawBorrador) borradorGuardado = JSON.parse(rawBorrador);
+      } catch (e) {}
+
       const selectCarrera = document.getElementById("selectCarreraAlumno");
       const badgeGrupo = document.getElementById("badgeGrupoAlumno");
       const carrerasUni = uniData.carreras || [];
@@ -1078,7 +1138,18 @@
 
       window.addEventListener("resize", ajustarAnchoSelect);
 
-      let carreraGuardada = (alumnoLogueado.carrera || alumnoLogueado.especialidad || alumnoLogueado.programa || "").trim().toUpperCase();
+      let carreraGuardada = (borradorGuardado?.carrera || alumnoLogueado.carrera || alumnoLogueado.especialidad || alumnoLogueado.programa || "").trim().toUpperCase();
+
+      function guardarBorradorActual() {
+        if (yaEnviadoEnSesion) return;
+        try {
+          localStorage.setItem(claveBorrador, JSON.stringify({
+            respuestas: window.__respuestasExamenActual || {},
+            carrera: alumnoLogueado.carrera || selectCarrera.value || "",
+            actualizadoEn: Date.now()
+          }));
+        } catch (e) {}
+      }
 
       function actualizarGrupoSegunCarrera(nombreCarrera) {
         if (!nombreCarrera) {
@@ -1130,10 +1201,12 @@
       selectCarrera.addEventListener("change", () => {
         actualizarGrupoSegunCarrera(selectCarrera.value);
         ajustarAnchoSelect();
+        guardarBorradorActual();
       });
 
       const registroPrevio = obtenerRegistroPrevioAlumno(simulacroActivo, alumnoLogueado);
       if (registroPrevio) {
+        limpiarBorradorRespuestasLocal(simIdKey, alumnoLogueado);
         document.getElementById("tiempoRestante").textContent = "00:00";
         await window.verDocumentoExamen('simulacro');
         mostrarModalExamenYaRendido(registroPrevio, simulacroActivo, siglaUni, alumnoLogueado, false, false);
@@ -1166,7 +1239,9 @@
       window.__areasExamenActual = areasList;
       window.__numPreguntasExamenActual = numPreguntas;
 
-      let respuestasAlumno = {};
+      let respuestasAlumno = (borradorGuardado && typeof borradorGuardado.respuestas === 'object' && borradorGuardado.respuestas !== null)
+        ? { ...borradorGuardado.respuestas }
+        : {};
       window.__respuestasExamenActual = respuestasAlumno;
 
       const tabsContainer = document.getElementById("contenedorAreasTabs");
@@ -1227,6 +1302,7 @@
         if (yaEnviadoEnSesion) return;
         respuestasAlumno[preguntaNum] = opcionLetra;
         window.__respuestasExamenActual = respuestasAlumno;
+        guardarBorradorActual();
         const grupo = document.getElementById(`grupo-preg-${preguntaNum}`);
         if (grupo) {
           grupo.querySelectorAll('.opcion-btn').forEach(btn => {
@@ -1239,8 +1315,6 @@
         }
       };
 
-      const simIdKey = simulacroActivo.id || simIdParam || 'simulacro_activo';
-      const idAlumKey = obtenerClaveIdentidadAlumno(alumnoLogueado);
       const storageTimerKey = `tiempoRestante_${simIdKey}_${idAlumKey}`;
       
       let duracionMinutos = parseInt(simulacroActivo.duracion) || 120;
@@ -1268,6 +1342,7 @@
         window.__tiempoAgotadoAutomatico = true;
         if (window.timerIntervalRef) clearInterval(window.timerIntervalRef);
         localStorage.removeItem(storageTimerKey);
+        limpiarBorradorRespuestasLocal(simIdKey, alumnoLogueado);
         cronometroEl.textContent = "00:00";
         procesarCalificacionYFin(respuestasAlumno, simulacroActivo, siglaUni, alumnoLogueado, true);
       }
@@ -1316,6 +1391,7 @@
         if (confirm("¿Estás seguro de terminar y enviar tu examen? Solo tienes un intento y una vez enviado no podrás modificar tus respuestas.")) {
           clearInterval(window.timerIntervalRef);
           localStorage.removeItem(storageTimerKey);
+          limpiarBorradorRespuestasLocal(simIdKey, alumnoLogueado);
           procesarCalificacionYFin(respuestasAlumno, simulacroActivo, siglaUni, alumnoLogueado, false);
         }
       });
@@ -1572,6 +1648,8 @@
       }
 
       const idAlum = obtenerClaveIdentidadAlumno(alumno);
+      limpiarBorradorRespuestasLocal(simulacro.id || 'simulacro_activo', alumno);
+
       const datosResultado = {
         rindio: true,
         habilitado: false,
