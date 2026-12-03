@@ -441,6 +441,7 @@
       <div class="form-group">
         <label>Claves de Respuestas (Ej. ABDBAC...)</label>
         <input type="text" id="sim-claves" placeholder="Ingrese las claves continuas según el número de preguntas">
+        <div id="contador-claves-info" style="font-size: 12px; font-weight: 600; color: #94a3b8;">Claves ingresadas: 0 / 0</div>
         <span style="font-size: 11px; color: #94a3b8;">La cantidad de letras debe coincidir exactamente con el número de preguntas configurado.</span>
       </div>
 
@@ -545,6 +546,45 @@
     let solucionarioUrlAnterior = '';
     let cartillaUrlAnterior = '';
 
+    function obtenerAlternativasValidas(textoAlternativas) {
+      const limpio = String(textoAlternativas || '').toUpperCase().replace(/[^A-Z]/g, '');
+      return Array.from(new Set(limpio.split('')));
+    }
+
+    function obtenerLetrasClavesLimpias(textoClaves) {
+      return String(textoClaves || '').toUpperCase().replace(/[^A-Z]/g, '');
+    }
+
+    function actualizarContadorClaves() {
+      const infoEl = document.getElementById('contador-claves-info');
+      const clavesInput = document.getElementById('sim-claves');
+      const preguntasInput = document.getElementById('sim-preguntas');
+      const altInput = document.getElementById('sim-alternativas');
+      if (!infoEl || !clavesInput || !preguntasInput || !altInput) return;
+
+      const totalPreguntas = parseInt(preguntasInput.value, 10) || 0;
+      const letrasClaves = obtenerLetrasClavesLimpias(clavesInput.value);
+      const cantidadClaves = letrasClaves.length;
+      const alternativasValidas = obtenerAlternativasValidas(altInput.value);
+
+      const invalidas = alternativasValidas.length > 0
+        ? Array.from(new Set(letrasClaves.split('').filter(ch => !alternativasValidas.includes(ch))))
+        : [];
+
+      let texto = `Claves ingresadas: ${cantidadClaves} / ${totalPreguntas}`;
+      if (invalidas.length > 0) {
+        texto += ` • Letras fuera de alternativas (${alternativasValidas.join(', ')}): ${invalidas.join(', ')}`;
+        infoEl.style.color = '#f87171';
+      } else if (totalPreguntas > 0 && cantidadClaves === totalPreguntas) {
+        texto += ` • Cantidad completa`;
+        infoEl.style.color = '#4ade80';
+      } else {
+        infoEl.style.color = '#fbbf24';
+      }
+
+      infoEl.textContent = texto;
+    }
+
     function obtenerCartillaDeObjeto(obj) {
       if (!obj || typeof obj !== 'object') return '';
       return (
@@ -637,6 +677,7 @@
       actualizarSelectorCarrerasAlumnos();
       renderizarEstructuraAdmin();
       renderizarAlumnos();
+      actualizarContadorClaves();
     }
 
     async function cargarDatosBase() {
@@ -697,6 +738,9 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('sim-claves')?.addEventListener('input', actualizarContadorClaves);
+      document.getElementById('sim-preguntas')?.addEventListener('input', actualizarContadorClaves);
+      document.getElementById('sim-alternativas')?.addEventListener('input', actualizarContadorClaves);
       cargarDatosBase();
     });
 
@@ -1206,6 +1250,30 @@
         return;
       }
 
+      if (isNaN(numPreguntas) || numPreguntas < 1) {
+        alert("Por favor ingrese un número de preguntas válido mayor a 0.");
+        return;
+      }
+
+      const letrasClaves = obtenerLetrasClavesLimpias(claves);
+      const alternativasValidas = obtenerAlternativasValidas(alternativas || 'ABCDE');
+
+      if (alternativasValidas.length === 0) {
+        alert("Por favor ingrese alternativas válidas (por ejemplo, ABCD o ABCDE).");
+        return;
+      }
+
+      if (letrasClaves.length !== numPreguntas) {
+        alert(`La cantidad de claves (${letrasClaves.length}) no coincide con el número de preguntas (${numPreguntas}). Debe ingresar exactamente ${numPreguntas} claves.`);
+        return;
+      }
+
+      const invalidas = Array.from(new Set(letrasClaves.split('').filter(ch => !alternativasValidas.includes(ch))));
+      if (invalidas.length > 0) {
+        alert(`Las siguientes claves no coinciden con las alternativas configuradas (${alternativasValidas.join(', ')}): ${invalidas.join(', ')}.`);
+        return;
+      }
+
       btnGuardar.disabled = true;
       btnGuardar.textContent = "Guardando...";
 
@@ -1228,7 +1296,7 @@
           duracion: isNaN(duracion) ? 180 : duracion,
           alternativas: alternativas || 'ABCDE',
           punto_en_contra: puntajeContra,
-          claves,
+          claves: letrasClaves,
           pdf_url: pdfUrl,
           solucionario_url: solucionarioUrl,
           cartilla_url: cartillaUrl,
