@@ -222,6 +222,66 @@
     .lista-tabla .num-cell { text-align: center; white-space: nowrap; }
     .lista-tabla .pts-cell { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+    .bulk-modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.85);
+      backdrop-filter: blur(8px);
+      z-index: 2100;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .bulk-modal-card {
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 20px;
+      padding: 26px;
+      width: 100%;
+      max-width: 780px;
+      max-height: 88vh;
+      overflow-y: auto;
+      color: #f8fafc;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.75);
+    }
+
+    .bulk-input, .bulk-select, .bulk-textarea {
+      width: 100%;
+      padding: 9px 12px;
+      background: rgba(2, 6, 23, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 10px;
+      color: #fff;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+    }
+
+    .bulk-sim-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      background: rgba(30, 41, 59, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .bulk-sim-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.65);
+      font-size: 13px;
+    }
+
     @media (max-width: 768px) {
       body {
         padding: 14px 12px;
@@ -323,7 +383,11 @@
           <h1 style="font-size: 22px; font-weight: 700; color: #fff; margin-bottom: 5px;">Lista de Simulacros</h1>
           <p style="font-size: 13px; color: #94a3b8;">Administra los exámenes de admisión creados para esta institución.</p>
         </div>
-        <button type="button" id="btn-crear" class="btn-primary">+ Crear Nuevo Simulacro</button>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+          <button type="button" id="btn-abrir-agregar-masivo" class="btn-secondary" style="color: #38bdf8; border-color: rgba(56, 189, 248, 0.35);">+ Agregar a Simulacros</button>
+          <button type="button" id="btn-abrir-buscar-alumno-sims" class="btn-secondary" style="color: #4ade80; border-color: rgba(74, 222, 128, 0.35);">🔍 Buscar Alumno / Habilitar</button>
+          <button type="button" id="btn-crear" class="btn-primary">+ Crear Nuevo Simulacro</button>
+        </div>
       </div>
 
       <div id="lista-simulacros-container">
@@ -331,6 +395,77 @@
       </div>
     </div>
 
+  </div>
+
+  <!-- Modal Agregar Alumnos Masivamente a Simulacros -->
+  <div id="modal-agregar-masivo" class="bulk-modal-overlay">
+    <div class="bulk-modal-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(148,163,184,0.2); padding-bottom: 12px; margin-bottom: 16px;">
+        <h3 style="font-size: 16px; font-weight: 800; color: #38bdf8;">+ Agregar Alumnos a Simulacros</h3>
+        <button type="button" onclick="cerrarModalAgregarMasivo()" style="background: none; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;">✕</button>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 2fr 1.2fr; gap: 10px; margin-bottom: 12px;">
+        <input type="text" id="bulk-alu-codigo" class="bulk-input" placeholder="Código / DNI">
+        <input type="text" id="bulk-alu-nombre" class="bulk-input" placeholder="Apellidos y Nombres">
+        <select id="bulk-alu-carrera" class="bulk-select">
+          <option value="">-- Carrera --</option>
+        </select>
+      </div>
+
+      <div style="margin-bottom: 12px;">
+        <label style="display: block; font-size: 11.5px; color: #94a3b8; margin-bottom: 4px;">Lista masiva desde Excel (Código \t Apellidos y Nombres \t Carrera por línea):</label>
+        <textarea id="bulk-alu-excel" rows="3" class="bulk-textarea" placeholder="202601&#9;PEREZ GOMEZ, JUAN&#9;Ingeniería Civil"></textarea>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <button type="button" class="btn-secondary" onclick="seleccionarTodosSimsBulk(true)">Seleccionar todos</button>
+          <button type="button" class="btn-secondary" onclick="seleccionarTodosSimsBulk(false)">Limpiar selección</button>
+        </div>
+        <select id="bulk-estado-inicial" class="bulk-select" style="width: auto; min-width: 210px;">
+          <option value="deshabilitado">Entrar como Deshabilitado (recomendado)</option>
+          <option value="habilitado">Entrar como Habilitado</option>
+        </select>
+      </div>
+
+      <div id="bulk-lista-simulacros" class="bulk-sim-list"></div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+        <button type="button" class="btn-secondary" onclick="cerrarModalAgregarMasivo()">Cancelar</button>
+        <button type="button" id="btn-ejecutar-agregar-masivo" class="btn-primary" onclick="ejecutarAgregarMasivoSimulacros()">Guardar en Simulacros</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Buscador Global de Alumno y Habilitación Multi-Simulacro -->
+  <div id="modal-buscar-alumno-sims" class="bulk-modal-overlay">
+    <div class="bulk-modal-card">
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(148,163,184,0.2); padding-bottom: 12px; margin-bottom: 16px;">
+        <h3 style="font-size: 16px; font-weight: 800; color: #4ade80;">🔍 Buscar Alumno y Habilitar en Simulacros</h3>
+        <button type="button" onclick="cerrarModalBuscarAlumnoSims()" style="background: none; border: none; color: #94a3b8; font-size: 18px; cursor: pointer;">✕</button>
+      </div>
+
+      <input type="text" id="buscar-alumno-global-input" class="bulk-input" placeholder="Buscar por código, DNI, nombres o carrera..." oninput="renderResultadosBusquedaAlumno()" style="margin-bottom: 12px;">
+
+      <div id="resultados-busqueda-alumno" style="display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; margin-bottom: 14px;"></div>
+
+      <div id="detalle-alumno-simulacros" style="display: none;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+          <div id="cabecera-alumno-seleccionado" style="font-size: 13px; font-weight: 700; color: #38bdf8;"></div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn-secondary" onclick="marcarTodosSimsAlumno(true)">Habilitar todos</button>
+            <button type="button" class="btn-secondary" onclick="marcarTodosSimsAlumno(false)">Deshabilitar todos</button>
+          </div>
+        </div>
+        <div id="lista-sims-alumno-checks" class="bulk-sim-list"></div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px;">
+        <button type="button" class="btn-secondary" onclick="cerrarModalBuscarAlumnoSims()">Cerrar</button>
+        <button type="button" id="btn-guardar-estados-alumno" class="btn-primary" onclick="guardarEstadosAlumnoEnSimulacros()">Guardar Cambios</button>
+      </div>
+    </div>
   </div>
 
   <!-- Modal Lista de Alumnos -->
@@ -351,6 +486,9 @@
     const siglas = urlParams.get('siglas') || 'UNAP';
     const cacheKey = `tales_admin_sims_${String(siglas).trim().toLowerCase()}`;
     let simulacrosCargados = [];
+    let carrerasUniCache = [];
+    let alumnoSeleccionadoKey = '';
+    let alumnoSeleccionadoMeta = null;
 
     document.getElementById('uni-siglas-title').textContent = siglas;
     
@@ -381,6 +519,337 @@
       localStorage.removeItem("usuarioLogueado");
       sessionStorage.removeItem("usuarioLogueado");
       window.location.href = "index.html";
+    };
+
+    function obtenerClaveAlumno(alu) {
+      return String(alu?.codigo || alu?.dni || alu?.id || '').trim().toLowerCase();
+    }
+
+    function estaHabilitadoAlumno(alu) {
+      return alu?.activo !== false && alu?.habilitado !== false && String(alu?.estado || '').toLowerCase() !== 'deshabilitado';
+    }
+
+    function formatearCarrera(texto) {
+      if (!texto) return '';
+      return texto.toLowerCase().replace(/(?:^|\s)\S/g, (a) => a.toUpperCase());
+    }
+
+    async function cargarCarrerasUniversidad() {
+      try {
+        const { data } = await supabase
+          .from('universidades')
+          .select('carreras')
+          .ilike('siglas', siglas)
+          .single();
+        carrerasUniCache = Array.isArray(data?.carreras) ? data.carreras : [];
+      } catch (_) {}
+
+      const select = document.getElementById('bulk-alu-carrera');
+      if (!select) return;
+      const opciones = carrerasUniCache.map(c => typeof c === 'object' ? c.nombre : c).filter(Boolean);
+      select.innerHTML = '<option value="">-- Carrera --</option>' +
+        opciones.map(nom => `<option value="${escapeHtml(nom)}">${escapeHtml(nom)}</option>`).join('');
+    }
+
+    window.cerrarModalAgregarMasivo = function() {
+      const m = document.getElementById('modal-agregar-masivo');
+      if (m) m.style.display = 'none';
+    };
+
+    window.seleccionarTodosSimsBulk = function(marcar) {
+      document.querySelectorAll('.bulk-sim-checkbox').forEach(cb => {
+        cb.checked = marcar;
+      });
+    };
+
+    document.getElementById('btn-abrir-agregar-masivo').onclick = async () => {
+      await cargarCarrerasUniversidad();
+      const lista = document.getElementById('bulk-lista-simulacros');
+      if (!simulacrosCargados.length) {
+        lista.innerHTML = '<p style="color:#94a3b8;font-size:12px;padding:8px;">No hay simulacros creados.</p>';
+      } else {
+        lista.innerHTML = simulacrosCargados.map(sim => `
+          <label class="bulk-sim-row" style="cursor:pointer;">
+            <span style="display:flex;align-items:center;gap:10px;">
+              <input type="checkbox" class="bulk-sim-checkbox" value="${escapeHtml(sim.id)}" checked>
+              <strong>${escapeHtml(sim.titulo || 'Simulacro')}</strong>
+            </span>
+            <span style="font-size:11.5px;color:#94a3b8;">${(sim.alumnos || []).length} alumnos</span>
+          </label>
+        `).join('');
+      }
+      document.getElementById('modal-agregar-masivo').style.display = 'flex';
+    };
+
+    window.ejecutarAgregarMasivoSimulacros = async function() {
+      const codManual = document.getElementById('bulk-alu-codigo').value.trim();
+      const nomManual = document.getElementById('bulk-alu-nombre').value.trim().toUpperCase();
+      const carManual = document.getElementById('bulk-alu-carrera').value.trim();
+      const excelTxt = document.getElementById('bulk-alu-excel').value.trim();
+      const estadoInicial = document.getElementById('bulk-estado-inicial').value;
+      const habilitar = estadoInicial === 'habilitado';
+
+      const simIds = Array.from(document.querySelectorAll('.bulk-sim-checkbox:checked')).map(cb => String(cb.value));
+      if (!simIds.length) {
+        alert('Selecciona al menos un simulacro.');
+        return;
+      }
+
+      const nuevos = [];
+      if (codManual || nomManual || carManual) {
+        if (!codManual || !nomManual) {
+          alert('Completa Código y Apellidos y Nombres para el alumno manual.');
+          return;
+        }
+        nuevos.push({
+          codigo: codManual,
+          nombres: nomManual,
+          carrera: formatearCarrera(carManual),
+          activo: habilitar,
+          habilitado: habilitar,
+          estado: habilitar ? 'Habilitado' : 'Deshabilitado',
+          permitido: true,
+          rindio: false,
+          finalizado: false
+        });
+      }
+
+      if (excelTxt) {
+        excelTxt.split(/\r?\n/).forEach(linea => {
+          const limp = linea.trim();
+          if (!limp) return;
+          let partes = limp.split(/\t|;|\|/).map(p => p.trim());
+          if (partes.length < 2) partes = limp.split('-').map(p => p.trim());
+          if (partes.length >= 2) {
+            nuevos.push({
+              codigo: partes[0],
+              nombres: partes[1].toUpperCase(),
+              carrera: formatearCarrera(partes[2] || carManual),
+              activo: habilitar,
+              habilitado: habilitar,
+              estado: habilitar ? 'Habilitado' : 'Deshabilitado',
+              permitido: true,
+              rindio: false,
+              finalizado: false
+            });
+          }
+        });
+      }
+
+      if (!nuevos.length) {
+        alert('Ingresa al menos un alumno manual o pega una lista desde Excel.');
+        return;
+      }
+
+      const btn = document.getElementById('btn-ejecutar-agregar-masivo');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+
+      try {
+        for (const simId of simIds) {
+          const sim = simulacrosCargados.find(s => String(s.id) === simId);
+          if (!sim) continue;
+          const actuales = Array.isArray(sim.alumnos) ? [...sim.alumnos] : [];
+          const existentes = new Set(actuales.map(a => obtenerClaveAlumno(a)).filter(Boolean));
+          let cambio = false;
+
+          for (const n of nuevos) {
+            const clave = obtenerClaveAlumno(n);
+            if (!clave || existentes.has(clave)) continue;
+            actuales.push({ ...n });
+            existentes.add(clave);
+            cambio = true;
+          }
+
+          if (cambio) {
+            const { error } = await supabase
+              .from('simulacros')
+              .update({ alumnos: actuales })
+              .eq('id', sim.id);
+            if (error) throw error;
+          }
+        }
+
+        sessionStorage.removeItem(cacheKey);
+        sessionStorage.removeItem('tales_sims_cache');
+        document.getElementById('bulk-alu-codigo').value = '';
+        document.getElementById('bulk-alu-nombre').value = '';
+        document.getElementById('bulk-alu-excel').value = '';
+        cerrarModalAgregarMasivo();
+        await cargarSimulacros();
+        alert('Alumnos agregados a los simulacros seleccionados.');
+      } catch (e) {
+        console.error(e);
+        alert('Error al guardar en Supabase.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Guardar en Simulacros';
+      }
+    };
+
+    window.cerrarModalBuscarAlumnoSims = function() {
+      const m = document.getElementById('modal-buscar-alumno-sims');
+      if (m) m.style.display = 'none';
+    };
+
+    document.getElementById('btn-abrir-buscar-alumno-sims').onclick = () => {
+      alumnoSeleccionadoKey = '';
+      alumnoSeleccionadoMeta = null;
+      document.getElementById('buscar-alumno-global-input').value = '';
+      document.getElementById('detalle-alumno-simulacros').style.display = 'none';
+      document.getElementById('modal-buscar-alumno-sims').style.display = 'flex';
+      renderResultadosBusquedaAlumno();
+    };
+
+    function recolectarIndiceAlumnos() {
+      const mapa = new Map();
+      simulacrosCargados.forEach(sim => {
+        (Array.isArray(sim.alumnos) ? sim.alumnos : []).forEach(alu => {
+          const clave = obtenerClaveAlumno(alu);
+          if (!clave) return;
+          if (!mapa.has(clave)) {
+            mapa.set(clave, {
+              clave,
+              codigo: alu.codigo || alu.dni || alu.id || clave,
+              nombres: alu.nombres || alu.nombre || alu.apellidosYnombres || '',
+              carrera: alu.carrera || alu.especialidad || '',
+              simsCount: 0
+            });
+          }
+          mapa.get(clave).simsCount += 1;
+        });
+      });
+      return Array.from(mapa.values());
+    }
+
+    window.renderResultadosBusquedaAlumno = function() {
+      const q = (document.getElementById('buscar-alumno-global-input')?.value || '').trim().toLowerCase();
+      const cont = document.getElementById('resultados-busqueda-alumno');
+      const todos = recolectarIndiceAlumnos();
+
+      const filtrados = q
+        ? todos.filter(a =>
+            String(a.codigo).toLowerCase().includes(q) ||
+            String(a.nombres).toLowerCase().includes(q) ||
+            String(a.carrera).toLowerCase().includes(q)
+          )
+        : todos.slice(0, 12);
+
+      if (!filtrados.length) {
+        cont.innerHTML = '<p style="font-size:12px;color:#94a3b8;">No se encontraron alumnos.</p>';
+        return;
+      }
+
+      cont.innerHTML = filtrados.slice(0, 20).map(a => `
+        <button type="button" onclick="seleccionarAlumnoParaSims('${escapeHtml(a.clave)}')" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.2);background:rgba(30,41,59,0.65);color:#f8fafc;cursor:pointer;text-align:left;font-size:12.5px;">
+          <span><strong>[${escapeHtml(a.codigo)}]</strong> ${escapeHtml(a.nombres)} <span style="color:#94a3b8;">• ${escapeHtml(a.carrera)}</span></span>
+          <span style="color:#38bdf8;font-weight:700;">${a.simsCount} sim(s)</span>
+        </button>
+      `).join('');
+    };
+
+    window.seleccionarAlumnoParaSims = function(clave) {
+      const indice = recolectarIndiceAlumnos();
+      const meta = indice.find(a => a.clave === clave);
+      if (!meta) return;
+      alumnoSeleccionadoKey = clave;
+      alumnoSeleccionadoMeta = meta;
+
+      document.getElementById('cabecera-alumno-seleccionado').textContent =
+        `[${meta.codigo}] ${meta.nombres} — ${meta.carrera}`;
+
+      const lista = document.getElementById('lista-sims-alumno-checks');
+      lista.innerHTML = simulacrosCargados.map(sim => {
+        const alumnos = Array.isArray(sim.alumnos) ? sim.alumnos : [];
+        const encontrado = alumnos.find(a => obtenerClaveAlumno(a) === clave);
+        const estadoTexto = !encontrado
+          ? 'No está (se agregará)'
+          : (estaHabilitadoAlumno(encontrado) ? 'Habilitado' : 'Deshabilitado');
+        const checked = encontrado ? estaHabilitadoAlumno(encontrado) : false;
+
+        return `
+          <label class="bulk-sim-row" style="cursor:pointer;">
+            <span style="display:flex;align-items:center;gap:10px;">
+              <input type="checkbox" class="alumno-sim-hab-check" data-sim-id="${escapeHtml(sim.id)}" ${checked ? 'checked' : ''}>
+              <strong>${escapeHtml(sim.titulo || 'Simulacro')}</strong>
+            </span>
+            <span style="font-size:11.5px;color:${!encontrado ? '#fbbf24' : (checked ? '#4ade80' : '#f87171')};">${estadoTexto}</span>
+          </label>
+        `;
+      }).join('');
+
+      document.getElementById('detalle-alumno-simulacros').style.display = 'block';
+    };
+
+    window.marcarTodosSimsAlumno = function(habilitar) {
+      document.querySelectorAll('.alumno-sim-hab-check').forEach(cb => {
+        cb.checked = habilitar;
+      });
+    };
+
+    window.guardarEstadosAlumnoEnSimulacros = async function() {
+      if (!alumnoSeleccionadoKey || !alumnoSeleccionadoMeta) {
+        alert('Selecciona primero un alumno de la búsqueda.');
+        return;
+      }
+
+      const btn = document.getElementById('btn-guardar-estados-alumno');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+
+      try {
+        const checks = Array.from(document.querySelectorAll('.alumno-sim-hab-check'));
+        for (const cb of checks) {
+          const simId = String(cb.dataset.simId);
+          const sim = simulacrosCargados.find(s => String(s.id) === simId);
+          if (!sim) continue;
+
+          const habilitar = cb.checked;
+          const actuales = Array.isArray(sim.alumnos) ? [...sim.alumnos] : [];
+          const idx = actuales.findIndex(a => obtenerClaveAlumno(a) === alumnoSeleccionadoKey);
+
+          if (idx >= 0) {
+            actuales[idx] = {
+              ...actuales[idx],
+              activo: habilitar,
+              habilitado: habilitar,
+              estado: habilitar ? 'Habilitado' : 'Deshabilitado'
+            };
+          } else if (habilitar) {
+            actuales.push({
+              codigo: alumnoSeleccionadoMeta.codigo,
+              nombres: alumnoSeleccionadoMeta.nombres,
+              carrera: alumnoSeleccionadoMeta.carrera,
+              activo: true,
+              habilitado: true,
+              estado: 'Habilitado',
+              permitido: true,
+              rindio: false,
+              finalizado: false
+            });
+          } else {
+            continue;
+          }
+
+          const { error } = await supabase
+            .from('simulacros')
+            .update({ alumnos: actuales })
+            .eq('id', sim.id);
+          if (error) throw error;
+        }
+
+        sessionStorage.removeItem(cacheKey);
+        sessionStorage.removeItem('tales_sims_cache');
+        await cargarSimulacros();
+        seleccionarAlumnoParaSims(alumnoSeleccionadoKey);
+        alert('Estados actualizados en los simulacros.');
+      } catch (e) {
+        console.error(e);
+        alert('Error al actualizar estados en Supabase.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Guardar Cambios';
+      }
     };
 
     function escapeHtml(texto) {
