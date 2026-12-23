@@ -15,6 +15,73 @@ let tempUniData = {
 let editIndexKey = null;
 let filtroBusquedaAlumno = "";
 
+function obtenerClaveAlumnoSync(alu) {
+  return String(alu?.codigo || alu?.dni || alu?.id || "")
+    .trim()
+    .toLowerCase();
+}
+
+async function sincronizarAlumnosNuevosASimulacros(siglas, alumnosActualesUni) {
+  if (!siglas || !Array.isArray(alumnosActualesUni) || alumnosActualesUni.length === 0) {
+    return;
+  }
+
+  const siglaLim = String(siglas).trim().toLowerCase();
+
+  try {
+    const { data: sims, error } = await supabase
+      .from("simulacros")
+      .select("*");
+
+    if (error || !Array.isArray(sims) || sims.length === 0) return;
+
+    const simsDeUni = sims.filter((s) => {
+      const sUni = String(s.universidad_siglas || s.universidad || s.siglas || "")
+        .trim()
+        .toLowerCase();
+      return sUni === siglaLim;
+    });
+
+    for (const sim of simsDeUni) {
+      const alumnosSim = Array.isArray(sim.alumnos) ? [...sim.alumnos] : [];
+      const existentes = new Set(
+        alumnosSim.map((a) => obtenerClaveAlumnoSync(a)).filter(Boolean)
+      );
+
+      let huboCambios = false;
+      for (const aluUni of alumnosActualesUni) {
+        const clave = obtenerClaveAlumnoSync(aluUni);
+        if (!clave || existentes.has(clave)) continue;
+
+        alumnosSim.push({
+          ...aluUni,
+          activo: false,
+          habilitado: false,
+          estado: "Deshabilitado",
+          rindio: false,
+          finalizado: false
+        });
+        existentes.add(clave);
+        huboCambios = true;
+      }
+
+      if (huboCambios) {
+        await supabase
+          .from("simulacros")
+          .update({ alumnos: alumnosSim })
+          .eq("id", sim.id);
+
+        try {
+          sessionStorage.removeItem(`tales_admin_sims_${siglaLim}`);
+          sessionStorage.removeItem("tales_sims_cache");
+        } catch (e) {}
+      }
+    }
+  } catch (e) {
+    console.error("Error al sincronizar alumnos nuevos a simulacros:", e);
+  }
+}
+
 function obtenerClaveCartillaUni(siglas) {
   return `tales_cartilla_uni_${String(siglas || "").trim().toUpperCase()}`;
 }
@@ -530,6 +597,8 @@ document.addEventListener("DOMContentLoaded", () => {
             throw upsertError;
           }
         }
+
+        await sincronizarAlumnosNuevosASimulacros(siglas, datosUniBD.alumnos);
 
         if (typeof window.obtenerCartillaUniversidadBase64 === "function") {
           guardarCartillaUniLocal(siglas, window.obtenerCartillaUniversidadBase64());
