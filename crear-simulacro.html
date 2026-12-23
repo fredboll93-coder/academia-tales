@@ -526,6 +526,7 @@
     const urlParams = new URLSearchParams(window.location.search);
     const siglas = urlParams.get('siglas') || 'UNAP';
     const editIndex = urlParams.get('edit');
+    const esEdicionSimulacro = editIndex !== null && editIndex !== '';
     const adminSimsCacheKey = `tales_admin_sims_${String(siglas).trim().toLowerCase()}`;
 
     document.getElementById('uni-siglas-title').textContent = siglas;
@@ -625,7 +626,16 @@
         mostrarNombreCartilla(cartillaUrlAnterior);
       }
       if (uniData.alumnos && Array.isArray(uniData.alumnos)) {
-        alumnosSimulacro = uniData.alumnos;
+        alumnosSimulacro = esEdicionSimulacro
+          ? uniData.alumnos
+          : uniData.alumnos.map(alu => ({
+              ...alu,
+              activo: false,
+              habilitado: false,
+              estado: 'Deshabilitado',
+              rindio: false,
+              finalizado: false
+            }));
       }
       if (uniData.carreras && Array.isArray(uniData.carreras)) {
         carrerasUniversidad = uniData.carreras;
