@@ -456,6 +456,7 @@
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="btn-secondary" onclick="marcarTodosSimsAlumno(true)">Habilitar todos</button>
             <button type="button" class="btn-secondary" onclick="marcarTodosSimsAlumno(false)">Deshabilitar todos</button>
+            <button type="button" id="btn-eliminar-alumno-todos-sims" class="btn-secondary" style="background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.35); color: #f87171;" onclick="eliminarAlumnoEnTodosSimulacros()">Eliminar</button>
           </div>
         </div>
         <div id="lista-sims-alumno-checks" class="bulk-sim-list"></div>
@@ -785,6 +786,58 @@
       document.querySelectorAll('.alumno-sim-hab-check').forEach(cb => {
         cb.checked = habilitar;
       });
+    };
+
+    window.eliminarAlumnoEnTodosSimulacros = async function() {
+      if (!alumnoSeleccionadoKey || !alumnoSeleccionadoMeta) {
+        alert('Selecciona primero un alumno de la búsqueda.');
+        return;
+      }
+
+      const confirmacion = confirm(
+        `¿Seguro que deseas eliminar a [${alumnoSeleccionadoMeta.codigo}] ${alumnoSeleccionadoMeta.nombres} de todos los simulacros donde está registrado?`
+      );
+      if (!confirmacion) return;
+
+      const btnEliminar = document.getElementById('btn-eliminar-alumno-todos-sims');
+      const btnGuardar = document.getElementById('btn-guardar-estados-alumno');
+      if (btnEliminar) {
+        btnEliminar.disabled = true;
+        btnEliminar.textContent = 'Eliminando...';
+      }
+      if (btnGuardar) btnGuardar.disabled = true;
+
+      try {
+        for (const sim of simulacrosCargados) {
+          const actuales = Array.isArray(sim.alumnos) ? sim.alumnos : [];
+          const filtrados = actuales.filter(a => obtenerClaveAlumno(a) !== alumnoSeleccionadoKey);
+          if (filtrados.length === actuales.length) continue;
+
+          const { error } = await supabase
+            .from('simulacros')
+            .update({ alumnos: filtrados })
+            .eq('id', sim.id);
+          if (error) throw error;
+        }
+
+        sessionStorage.removeItem(cacheKey);
+        sessionStorage.removeItem('tales_sims_cache');
+        alumnoSeleccionadoKey = '';
+        alumnoSeleccionadoMeta = null;
+        document.getElementById('detalle-alumno-simulacros').style.display = 'none';
+        await cargarSimulacros();
+        renderResultadosBusquedaAlumno();
+        alert('Alumno eliminado de todos los simulacros.');
+      } catch (e) {
+        console.error(e);
+        alert('Error al eliminar al alumno en Supabase.');
+      } finally {
+        if (btnEliminar) {
+          btnEliminar.disabled = false;
+          btnEliminar.textContent = 'Eliminar';
+        }
+        if (btnGuardar) btnGuardar.disabled = false;
+      }
     };
 
     window.guardarEstadosAlumnoEnSimulacros = async function() {
