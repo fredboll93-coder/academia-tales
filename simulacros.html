@@ -794,8 +794,17 @@
         return;
       }
 
+      const simIdsMarcados = new Set(
+        Array.from(document.querySelectorAll('.alumno-sim-hab-check:checked')).map(cb => String(cb.dataset.simId))
+      );
+
+      if (simIdsMarcados.size === 0) {
+        alert('Marca al menos un simulacro para eliminar a este alumno.');
+        return;
+      }
+
       const confirmacion = confirm(
-        `¿Seguro que deseas eliminar a [${alumnoSeleccionadoMeta.codigo}] ${alumnoSeleccionadoMeta.nombres} de todos los simulacros donde está registrado?`
+        `¿Seguro que deseas eliminar a [${alumnoSeleccionadoMeta.codigo}] ${alumnoSeleccionadoMeta.nombres} solo en los ${simIdsMarcados.size} simulacro(s) marcado(s)?`
       );
       if (!confirmacion) return;
 
@@ -809,6 +818,7 @@
 
       try {
         for (const sim of simulacrosCargados) {
+          if (!simIdsMarcados.has(String(sim.id))) continue;
           const actuales = Array.isArray(sim.alumnos) ? sim.alumnos : [];
           const filtrados = actuales.filter(a => obtenerClaveAlumno(a) !== alumnoSeleccionadoKey);
           if (filtrados.length === actuales.length) continue;
@@ -822,12 +832,17 @@
 
         sessionStorage.removeItem(cacheKey);
         sessionStorage.removeItem('tales_sims_cache');
-        alumnoSeleccionadoKey = '';
-        alumnoSeleccionadoMeta = null;
-        document.getElementById('detalle-alumno-simulacros').style.display = 'none';
         await cargarSimulacros();
+        const sigueEnAlguno = recolectarIndiceAlumnos().some(a => a.clave === alumnoSeleccionadoKey);
+        if (sigueEnAlguno) {
+          seleccionarAlumnoParaSims(alumnoSeleccionadoKey);
+        } else {
+          alumnoSeleccionadoKey = '';
+          alumnoSeleccionadoMeta = null;
+          document.getElementById('detalle-alumno-simulacros').style.display = 'none';
+        }
         renderResultadosBusquedaAlumno();
-        alert('Alumno eliminado de todos los simulacros.');
+        alert('Alumno eliminado de los simulacros marcados.');
       } catch (e) {
         console.error(e);
         alert('Error al eliminar al alumno en Supabase.');
